@@ -597,11 +597,13 @@ window.exportarCSV = function() {
   const todas = getEntradas('todo', '');
   if (!todas.length) { toast('No hay datos para exportar'); return; }
 
-  const cabecera = 'Fecha,Vehiculo,Litros,Tipo,Coste_EUR,EUR_litro';
+  const sep = ';'; // separador para Excel en español
+  const dec = (n) => n.toString().replace('.', ','); // coma decimal
+  const cabecera = ['Fecha','Vehiculo','Litros','Tipo','Coste_EUR','EUR_litro'].join(sep);
   const filas = todas.map(r => {
-    const coste = r.precio ? r.precio.toFixed(2) : (r.litros && r.eurlitro ? (r.litros * r.eurlitro).toFixed(2) : '');
-    const eurl = r.eurlitro ? r.eurlitro.toFixed(3) : '';
-    return [r.fecha.toISOString().slice(0,10), r.vehiculo, r.litros.toFixed(1), r.tipo, coste, eurl].join(',');
+    const coste = r.precio ? dec(r.precio.toFixed(2)) : (r.litros && r.eurlitro ? dec((r.litros * r.eurlitro).toFixed(2)) : '');
+    const eurl = r.eurlitro ? dec(r.eurlitro.toFixed(3)) : '';
+    return [r.fecha.toISOString().slice(0,10), r.vehiculo, dec(r.litros.toFixed(1)), r.tipo, coste, eurl].join(sep);
   });
 
   const csv = [cabecera, ...filas].join('\n');
