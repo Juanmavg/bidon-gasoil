@@ -73,6 +73,10 @@
     .period-wrap::-webkit-scrollbar { display: none; }
     .period-btn { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: .35rem .85rem; font-size: .72rem; font-weight: 600; font-family: inherit; color: var(--muted); cursor: pointer; white-space: nowrap; transition: all .15s; flex-shrink: 0; }
     .period-btn.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+    .period-sel { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: .35rem .85rem; font-size: .72rem; font-weight: 600; font-family: inherit; color: var(--muted); cursor: pointer; white-space: nowrap; flex-shrink: 0; outline: none; appearance: none; transition: all .15s; }
+    .period-sel.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+    .period-sel:disabled { opacity: .4; cursor: default; }
+    .period-sel option { background: #1C2A42; }
 
     /* Section */
     .section { padding: 0 1.25rem; }
@@ -199,10 +203,26 @@
 
 <!-- Period filter -->
 <div class="period-wrap" id="periodWrap">
-  <button class="period-btn active" onclick="setPeriod('semana')">Semana</button>
-  <button class="period-btn" onclick="setPeriod('mes')">Mes</button>
-  <button class="period-btn" onclick="setPeriod('anio')">Año</button>
-  <button class="period-btn" onclick="setPeriod('todo')">Todo</button>
+  <select class="period-sel" id="selAnio" onchange="setPeriodAnio()">
+    <option value="">Año</option>
+    <option>2026</option><option>2025</option><option>2024</option>
+    <option>2023</option><option>2022</option><option>2021</option>
+    <option>2020</option><option>2019</option><option>2018</option>
+    <option>2017</option><option>2016</option><option>2015</option>
+    <option>2014</option><option>2013</option><option>2012</option>
+    <option>2011</option><option>2010</option><option>2009</option>
+    <option>2008</option><option>2007</option><option>2006</option>
+  </select>
+  <select class="period-sel" id="selMes" onchange="setPeriodMes()" disabled>
+    <option value="">Todos los meses</option>
+    <option value="1">Enero</option><option value="2">Febrero</option>
+    <option value="3">Marzo</option><option value="4">Abril</option>
+    <option value="5">Mayo</option><option value="6">Junio</option>
+    <option value="7">Julio</option><option value="8">Agosto</option>
+    <option value="9">Septiembre</option><option value="10">Octubre</option>
+    <option value="11">Noviembre</option><option value="12">Diciembre</option>
+  </select>
+  <button class="period-btn active" id="btnTodo" onclick="setPeriod('todo')">Todo</button>
 </div>
 
 <!-- Historial -->
@@ -284,7 +304,7 @@ const firebaseConfig = {
   appId: "1:59985023649:web:cd056ddba0904c675296e0"
 };
 
-const CAPACIDAD = 1000;
+const CAPACIDAD = 1100;
 const AVISO_PCT = 10;
 
 // Logos por vehículo (ficheros a subir a GitHub)
@@ -308,7 +328,7 @@ let fbEntradas = [];
 let nivelActual = null;
 let ultimoContador = HIST.length > 0 ? Math.max(...HIST.map(h => h.c || 0)) : 0;
 let precioActual = null; // €/litro de la última recarga
-let periodoActual = 'semana';
+let periodoActual = 'todo';
 let tabActual = 'hist';
 
 // Init Firebase
@@ -381,18 +401,48 @@ function renderTank() {
 }
 
 // ── Helpers fecha ─────────────────────────────────
+const MESES = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+
 function fechaInicio(periodo) {
-  const now = new Date();
-  if (periodo === 'semana') { const d = new Date(now); d.setDate(d.getDate() - 7); return d; }
-  if (periodo === 'mes')    { const d = new Date(now); d.setMonth(d.getMonth() - 1); return d; }
-  if (periodo === 'anio')   { const d = new Date(now); d.setFullYear(d.getFullYear() - 1); return d; }
+  if (periodo === 'todo') return new Date(0);
+  if (periodo.startsWith('anio_')) {
+    const anio = parseInt(periodo.split('_')[1]);
+    return new Date(anio, 0, 1);
+  }
+  if (periodo.startsWith('mes_')) {
+    const [, anio, mes] = periodo.split('_');
+    return new Date(parseInt(anio), parseInt(mes) - 1, 1);
+  }
   return new Date(0);
 }
-const PERIODO_LABELS = { semana: 'Esta semana', mes: 'Este mes', anio: 'Este año', todo: 'Todo el histórico' };
+
+function fechaFin(periodo) {
+  if (periodo === 'todo') return new Date(9999, 0, 1);
+  if (periodo.startsWith('anio_')) {
+    const anio = parseInt(periodo.split('_')[1]);
+    return new Date(anio + 1, 0, 1);
+  }
+  if (periodo.startsWith('mes_')) {
+    const [, anio, mes] = periodo.split('_');
+    return new Date(parseInt(anio), parseInt(mes), 1);
+  }
+  return new Date(9999, 0, 1);
+}
+
+function periodoLabel(periodo) {
+  if (periodo === 'todo') return 'Todo el histórico';
+  if (periodo.startsWith('anio_')) return 'Año ' + periodo.split('_')[1];
+  if (periodo.startsWith('mes_')) {
+    const [, anio, mes] = periodo.split('_');
+    return MESES[parseInt(mes)] + ' ' + anio;
+  }
+  return '';
+}
 
 // ── Combinar entradas ─────────────────────────────
 function getEntradas(periodo, vehiculo) {
   const desde = fechaInicio(periodo);
+  const hasta = fechaFin(periodo);
 
   const fb = fbEntradas.map(e => ({
     vehiculo: e.vehiculo || '',
@@ -415,7 +465,7 @@ function getEntradas(periodo, vehiculo) {
   }));
 
   let todos = [...fb, ...hist];
-  todos = todos.filter(r => r.fecha >= desde);
+  todos = todos.filter(r => r.fecha >= desde && r.fecha < hasta);
   if (vehiculo) todos = todos.filter(r => r.vehiculo === vehiculo);
   todos.sort((a, b) => b.fecha - a.fecha);
   return todos;
@@ -426,7 +476,7 @@ window.renderHistorial = function() {
   const filtro = document.getElementById('filtroV').value;
   const list = document.getElementById('histList');
   const entradas = getEntradas(periodoActual, filtro);
-  document.getElementById('histTitle').textContent = PERIODO_LABELS[periodoActual];
+  document.getElementById('histTitle').textContent = periodoLabel(periodoActual);
 
   if (!entradas.length) {
     list.innerHTML = '<div class="empty"><div class="empty-ico">🛢️</div>Sin registros en este período</div>';
@@ -459,7 +509,7 @@ window.renderHistorial = function() {
 // ── Render stats ──────────────────────────────────
 function renderStats() {
   const grid = document.getElementById('statsGrid');
-  document.getElementById('statsTitle').textContent = PERIODO_LABELS[periodoActual];
+  document.getElementById('statsTitle').textContent = periodoLabel(periodoActual);
   const entradas = getEntradas(periodoActual, '').filter(r => r.tipo !== 'recarga');
 
   const totales = {}, costes = {};
@@ -560,7 +610,7 @@ window.submitEntry = async function() {
     closeModal();
     if (db) {
       await addDoc(collection(db, 'registros'), entry);
-      const nivelTras = Math.min(CAPACIDAD, (nivelActual || 0) + litros);
+      const nivelTras = Math.min(CAPACIDAD, Math.max(0, (nivelActual || 0)) + litros);
       await setDoc(doc(db, 'config', 'estado'), { nivel: nivelTras, precio: euro || precioActual }, { merge: true });
     }
     toast(`Bidón recargado: ${litros} L`);
@@ -579,8 +629,34 @@ window.switchTab = function(tab) {
 
 window.setPeriod = function(p) {
   periodoActual = p;
-  document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
-  event.target.classList.add('active');
+  document.getElementById('selAnio').value = '';
+  document.getElementById('selMes').value = '';
+  document.getElementById('selMes').disabled = true;
+  document.getElementById('selAnio').classList.remove('active');
+  document.getElementById('selMes').classList.remove('active');
+  document.getElementById('btnTodo').classList.toggle('active', p === 'todo');
+  render();
+};
+
+window.setPeriodAnio = function() {
+  const anio = document.getElementById('selAnio').value;
+  if (!anio) { setPeriod('todo'); return; }
+  periodoActual = 'anio_' + anio;
+  document.getElementById('selMes').disabled = false;
+  document.getElementById('selMes').value = '';
+  document.getElementById('selAnio').classList.add('active');
+  document.getElementById('selMes').classList.remove('active');
+  document.getElementById('btnTodo').classList.remove('active');
+  render();
+};
+
+window.setPeriodMes = function() {
+  const anio = document.getElementById('selAnio').value;
+  const mes = document.getElementById('selMes').value;
+  if (!mes) { setPeriodAnio(); return; }
+  periodoActual = 'mes_' + anio + '_' + mes;
+  document.getElementById('selMes').classList.add('active');
+  document.getElementById('btnTodo').classList.remove('active');
   render();
 };
 
