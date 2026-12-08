@@ -86,15 +86,20 @@
     .hist-list { display: flex; flex-direction: column; gap: .45rem; }
     .hist-item { background: var(--surface); border: 1px solid var(--border); border-radius: 13px; padding: .85rem 1rem; display: flex; justify-content: space-between; align-items: center; }
     .hist-left { display: flex; align-items: center; gap: .7rem; }
-    .veh-logo { width: 36px; height: 36px; border-radius: 9px; background: var(--surface2); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
-    .veh-logo img { width: 28px; height: 28px; object-fit: contain; }
-    .veh-logo .initials { font-size: .65rem; font-weight: 800; letter-spacing: .02em; }
+    .veh-logo { width: 38px; height: 38px; border-radius: 10px; background: #F2F0EC; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+    .veh-logo img { width: 30px; height: 30px; object-fit: contain; }
+    .veh-logo .initials { font-size: .66rem; font-weight: 800; letter-spacing: .02em; color: #1C2A42; }
     .hist-who { font-size: .83rem; font-weight: 600; }
     .hist-when { font-size: .68rem; color: var(--muted); margin-top: .07rem; }
     .hist-right { text-align: right; }
     .hist-amt { font-size: .88rem; font-weight: 700; }
     .hist-amt.c { color: var(--danger); }
     .hist-amt.r { color: var(--ok); }
+    .hist-right-wrap { display: flex; align-items: center; gap: .65rem; }
+    .tick { width: 30px; height: 30px; border-radius: 9px; border: 1.5px solid var(--border); background: none; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; transition: all .15s; }
+    .tick.on { border-color: var(--ok); background: rgba(60,184,122,.16); color: var(--ok); }
+    .tick:active { transform: scale(.9); }
+    .pend { font-size: .68rem; font-weight: 600; color: var(--accent); }
     .hist-cost { font-size: .65rem; color: var(--muted); margin-top: .05rem; }
 
     /* Stats */
@@ -231,10 +236,13 @@
 <div class="section" id="panelHist">
   <div class="sec-hdr">
     <span id="histTitle">Esta semana</span>
-    <select class="vfiltro" id="filtroV" onchange="renderHistorial()">
-      <option value="">Todos</option>
-      <option>BOXER</option><option>BERLINGO</option><option>PASSAT</option><option>TOYOTA</option><option>NISSAN</option><option>CAMION</option>
-    </select>
+    <span style="display:flex;align-items:center;gap:.6rem">
+      <span class="pend" id="pendTxt"></span>
+      <select class="vfiltro" id="filtroV" onchange="renderHistorial()">
+        <option value="">Todos</option>
+        <option>BOXER</option><option>BERLINGO</option><option>PASSAT</option><option>TOYOTA</option><option>NISSAN</option><option>CAMION</option>
+      </select>
+    </span>
   </div>
   <div class="hist-list" id="histList"><div class="empty"><div class="empty-ico">🛢️</div>Sin registros</div></div>
 </div>
@@ -301,7 +309,7 @@
 <!-- Firebase -->
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, limit, doc, setDoc, getDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, limit, doc, setDoc, getDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyDinfblgFnzsUM7u6wWfQerwLM9R5MUFuI",
@@ -324,8 +332,8 @@ const LOGOS = {
   NISSAN:   'logo-nissan.png',
 };
 const COLORS = {
-  BOXER: '#5B8DEF', BERLINGO: '#E8C020', PASSAT: '#5B8DEF',
-  TOYOTA: '#E05050', NISSAN: '#E8A020', CAMION: '#3CB87A',
+  BOXER: '#11304F', BERLINGO: '#A0122A', PASSAT: '#0A2F6B',
+  TOYOTA: '#B0121C', NISSAN: '#8A1218', CAMION: '#1E7A4D',
 };
 
 // Historial importado del Excel
@@ -336,7 +344,8 @@ let fbEntradas = [];
 const NIVEL_INICIAL = 705;
 let nivelActual = NIVEL_INICIAL;
 let ultimoContador = HIST.length > 0 ? Math.max(...HIST.map(h => h.c || 0)) : 0;
-let precioActual = null; // €/litro de la última recarga
+// €/litro vigente: arranca con el de la recarga más reciente del histórico
+let precioActual = (HIST.find(h => h.t === 'r' && h.e) || HIST.find(h => h.e) || {}).e ?? null;
 let periodoActual = 'todo';
 let tabActual = 'hist';
 
@@ -355,7 +364,7 @@ if (fbOk) {
       const d = snap.data();
       nivelActual = d.nivel ?? NIVEL_INICIAL;
       ultimoContador = Math.max(ultimoContador, d.contador ?? 0);
-      precioActual = d.precio ?? null;
+      precioActual = d.precio ?? precioActual;
     }
     renderTank();
     updateContadorHint();
@@ -454,6 +463,8 @@ function getEntradas(periodo, vehiculo) {
   const hasta = fechaFin(periodo);
 
   const fb = fbEntradas.map(e => ({
+    id: e.id,
+    pagado: !!e.pagado,
     vehiculo: e.vehiculo || '',
     fecha: new Date(e.ts),
     litros: e.litros || 0,
@@ -464,6 +475,8 @@ function getEntradas(periodo, vehiculo) {
   }));
 
   const hist = HIST.map(h => ({
+    id: null,
+    pagado: false,
     vehiculo: h.v,
     fecha: new Date(h.f + 'T12:00:00'),
     litros: h.l,
@@ -507,12 +520,31 @@ window.renderHistorial = function() {
           <div class="hist-when">${dStr}${r.fuente === 'hist' ? ' · Hist.' : ''}</div>
         </div>
       </div>
-      <div class="hist-right">
-        <div class="hist-amt ${cls}">${sign}${r.litros.toFixed(0)} L</div>
-        ${coste ? `<div class="hist-cost">${coste}</div>` : ''}
+      <div class="hist-right-wrap">
+        <div class="hist-right">
+          <div class="hist-amt ${cls}">${sign}${r.litros.toFixed(0)} L</div>
+          ${coste ? `<div class="hist-cost">${coste}</div>` : ''}
+        </div>
+        ${r.id && !isR ? `<button class="tick ${r.pagado ? 'on' : ''}" title="${r.pagado ? 'Pagado' : 'Marcar como pagado'}" onclick="togglePagado('${r.id}', ${!r.pagado})">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </button>` : ''}
       </div>
     </div>`;
   }).join('');
+
+  // resumen de lo que queda por pagar
+  const pend = entradas.filter(r => r.id && r.tipo !== 'recarga' && !r.pagado);
+  const eurPend = pend.reduce((s, r) => s + (r.eurlitro ? r.litros * r.eurlitro : 0), 0);
+  document.getElementById('pendTxt').textContent = pend.length ? `${pend.length} sin pagar · ${eurPend.toFixed(0)}€` : '';
+};
+
+window.togglePagado = async function(id, valor) {
+  if (!db) { toast('Sin conexión'); return; }
+  try {
+    await updateDoc(doc(db, 'registros', id), { pagado: valor });
+  } catch (e) {
+    toast('No se pudo guardar');
+  }
 };
 
 // ── Render stats ──────────────────────────────────
@@ -701,11 +733,12 @@ window.exportarCSV = function() {
 
   const sep = ';'; // separador para Excel en español
   const dec = (n) => n.toString().replace('.', ','); // coma decimal
-  const cabecera = ['Fecha','Vehiculo','Litros','Tipo','Coste_EUR','EUR_litro'].join(sep);
+  const cabecera = ['Fecha','Vehiculo','Litros','Tipo','Coste_EUR','EUR_litro','Pagado'].join(sep);
   const filas = todas.map(r => {
     const coste = r.precio ? dec(r.precio.toFixed(2)) : (r.litros && r.eurlitro ? dec((r.litros * r.eurlitro).toFixed(2)) : '');
     const eurl = r.eurlitro ? dec(r.eurlitro.toFixed(3)) : '';
-    return [r.fecha.toISOString().slice(0,10), r.vehiculo, dec(r.litros.toFixed(1)), r.tipo, coste, eurl].join(sep);
+    const pag = r.tipo === 'recarga' ? '' : (r.pagado ? 'SI' : 'NO');
+    return [r.fecha.toISOString().slice(0,10), r.vehiculo, dec(r.litros.toFixed(1)), r.tipo, coste, eurl, pag].join(sep);
   });
 
   const csv = [cabecera, ...filas].join('\n');
