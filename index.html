@@ -99,6 +99,12 @@
     .tick { width: 30px; height: 30px; border-radius: 9px; border: 1.5px solid var(--border); background: none; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; transition: all .15s; }
     .tick.on { border-color: var(--ok); background: rgba(60,184,122,.16); color: var(--ok); }
     .tick:active { transform: scale(.9); }
+    .del { width: 30px; height: 30px; border-radius: 9px; border: 1.5px solid transparent; background: none; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; transition: all .15s; opacity: .55; }
+    .del:active { transform: scale(.9); color: var(--danger); opacity: 1; }
+    .conf-box { background: rgba(217,80,80,.08); border: 1px solid rgba(217,80,80,.25); border-radius: 11px; padding: .85rem 1rem; font-size: .8rem; color: var(--soft); margin-bottom: 1rem; }
+    .conf-box b { color: var(--text); }
+    .btn-del { width: 100%; background: var(--danger); color: #fff; border: none; border-radius: 11px; padding: .9rem; font-size: .9rem; font-weight: 700; font-family: inherit; cursor: pointer; margin-top: .4rem; }
+    .btn-del:active { opacity: .82; }
     .pend { font-size: .68rem; font-weight: 600; color: var(--accent); }
     .hist-cost { font-size: .65rem; color: var(--muted); margin-top: .05rem; }
 
@@ -304,12 +310,22 @@
   </div>
 </div>
 
+<div class="backdrop" id="delBackdrop" onclick="if(event.target===this) cerrarBorrar()">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Borrar registro</div>
+    <div class="conf-box" id="delInfo"></div>
+    <button class="btn-del" onclick="confirmarBorrar()">Borrar</button>
+    <button class="btn-cnc" onclick="cerrarBorrar()">Cancelar</button>
+  </div>
+</div>
+
 <div class="notif" id="notif"></div>
 
 <!-- Firebase -->
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, limit, doc, setDoc, getDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, limit, doc, setDoc, getDoc, updateDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyDinfblgFnzsUM7u6wWfQerwLM9R5MUFuI",
@@ -528,6 +544,9 @@ window.renderHistorial = function() {
         ${r.id && !isR ? `<button class="tick ${r.pagado ? 'on' : ''}" title="${r.pagado ? 'Pagado' : 'Marcar como pagado'}" onclick="togglePagado('${r.id}', ${!r.pagado})">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
         </button>` : ''}
+        ${r.id ? `<button class="del" title="Borrar registro" onclick="pedirBorrar('${r.id}')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        </button>` : ''}
       </div>
     </div>`;
   }).join('');
@@ -536,6 +555,45 @@ window.renderHistorial = function() {
   const pend = entradas.filter(r => r.id && r.tipo !== 'recarga' && !r.pagado);
   const eurPend = pend.reduce((s, r) => s + (r.eurlitro ? r.litros * r.eurlitro : 0), 0);
   document.getElementById('pendTxt').textContent = pend.length ? `${pend.length} sin pagar · ${eurPend.toFixed(0)}€` : '';
+};
+
+let borrarId = null;
+
+window.pedirBorrar = function(id) {
+  const e = fbEntradas.find(x => x.id === id);
+  if (!e) return;
+  borrarId = id;
+  const f = new Date(e.ts).toLocaleDateString('es-ES', { day:'numeric', month:'long', year:'numeric' });
+  const esR = e.tipo === 'recarga';
+  const efecto = esR
+    ? `El nivel del bidón bajará ${Math.round(e.litros)} L.`
+    : `El nivel del bidón subirá ${Math.round(e.litros)} L.`;
+  document.getElementById('delInfo').innerHTML =
+    `<b>${esc(e.vehiculo)}</b> · ${esR ? 'recarga' : 'consumo'} de <b>${Math.round(e.litros)} L</b><br>${f}<br><br>${efecto} Esta acción no se puede deshacer.`;
+  document.getElementById('delBackdrop').classList.add('open');
+};
+
+window.cerrarBorrar = function() {
+  borrarId = null;
+  document.getElementById('delBackdrop').classList.remove('open');
+};
+
+window.confirmarBorrar = async function() {
+  if (!borrarId || !db) { cerrarBorrar(); toast('Sin conexión'); return; }
+  const e = fbEntradas.find(x => x.id === borrarId);
+  const id = borrarId;
+  cerrarBorrar();
+  try {
+    await deleteDoc(doc(db, 'registros', id));
+    if (e) {
+      const delta = e.tipo === 'recarga' ? -e.litros : e.litros;
+      const nuevo = Math.max(0, Math.min(CAPACIDAD, (nivelActual || 0) + delta));
+      await setDoc(doc(db, 'config', 'estado'), { nivel: nuevo }, { merge: true });
+    }
+    toast('Registro borrado');
+  } catch (err) {
+    toast('No se pudo borrar');
+  }
 };
 
 window.togglePagado = async function(id, valor) {
@@ -724,7 +782,7 @@ function setStatus(ok) { document.getElementById('statusPill').className = 'pill
 function toast(msg) { const n = document.getElementById('notif'); n.textContent = msg; n.classList.add('show'); setTimeout(() => n.classList.remove('show'), 2800); }
 function esc(str) { return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); cerrarBorrar(); } });
 
 // ── Exportar CSV ──────────────────────────────────
 window.exportarCSV = function() {
