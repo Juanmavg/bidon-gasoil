@@ -359,7 +359,13 @@ let db = null, fbOk = false;
 let fbEntradas = [];
 const NIVEL_INICIAL = 705;
 let nivelActual = NIVEL_INICIAL;
-let ultimoContador = HIST.length > 0 ? Math.max(...HIST.map(h => h.c || 0)) : 0;
+const CONTADOR_HIST = HIST.length > 0 ? Math.max(...HIST.map(h => h.c || 0)) : 0;
+let ultimoContador = CONTADOR_HIST;
+// se recalcula siempre desde los datos, para que al borrar un registro vuelva atras
+function recalcularContador() {
+  const deFb = fbEntradas.filter(e => e.contador).map(e => e.contador);
+  ultimoContador = Math.max(CONTADOR_HIST, ...deFb, 0);
+}
 // €/litro vigente: arranca con el de la recarga más reciente del histórico
 let precioActual = (HIST.find(h => h.t === 'r' && h.e) || HIST.find(h => h.e) || {}).e ?? null;
 let periodoActual = 'todo';
@@ -379,7 +385,6 @@ if (fbOk) {
     if (snap.exists()) {
       const d = snap.data();
       nivelActual = d.nivel ?? NIVEL_INICIAL;
-      ultimoContador = Math.max(ultimoContador, d.contador ?? 0);
       precioActual = d.precio ?? precioActual;
     }
     renderTank();
@@ -391,9 +396,7 @@ if (fbOk) {
   onSnapshot(q, snap => {
     fbEntradas = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     // Actualizar último contador
-    fbEntradas.forEach(e => {
-      if (e.contador) ultimoContador = Math.max(ultimoContador, e.contador);
-    });
+    recalcularContador();
     updateContadorHint();
     render();
     hideSplash();
