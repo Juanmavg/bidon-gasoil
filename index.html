@@ -139,6 +139,7 @@
     .inp::placeholder { color: var(--muted); }
     .sel { appearance: none; cursor: pointer; }
     .sel option { background: #1C2A42; }
+    .rafa-img { width: 100%; height: 140px; object-fit: cover; border-radius: 12px; margin-bottom: 1.1rem; display: block; background: var(--bg); }
     .resumen { background: var(--bg); border: 1px solid var(--border); border-radius: 11px; padding: .7rem .95rem; font-size: .78rem; color: var(--soft); margin-bottom: .9rem; }
     .resumen strong { color: var(--accent); font-weight: 700; }
     .btn-conf { width: 100%; background: var(--accent); color: #0C1322; border: none; border-radius: 11px; padding: .9rem; font-size: .9rem; font-weight: 700; font-family: inherit; cursor: pointer; margin-top: .4rem; transition: opacity .15s; }
@@ -289,6 +290,8 @@
 
     <!-- Recarga -->
     <div id="formRecarga" style="display:none">
+      <img class="rafa-img" src="camion-rafa.jpg" alt="Camión Rafa"
+           onerror="this.onerror=function(){this.style.display='none'};this.src='camion-rafa.png'">
       <div class="field">
         <label class="field-lbl" for="inLitrosRecarga">Litros cargados en el bidón</label>
         <input class="inp" id="inLitrosRecarga" type="number" inputmode="decimal" placeholder="Ej: 1000" oninput="actualizarResumen()">
