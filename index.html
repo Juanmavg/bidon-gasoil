@@ -53,6 +53,8 @@
     .bar-fill { height: 100%; border-radius: 6px; transition: width .6s cubic-bezier(.4,0,.2,1), background .6s; }
     .bar-pct { font-size: .68rem; color: var(--muted); margin-top: .35rem; }
     .bar-pct strong { font-weight: 600; }
+    .cont-line { font-size: .68rem; color: var(--muted); margin-top: .45rem; padding-top: .45rem; border-top: 1px solid var(--border); }
+    .cont-line strong { color: var(--soft); font-weight: 600; font-variant-numeric: tabular-nums; }
     .warn-banner { display: none; margin-top: .8rem; background: rgba(217,80,80,.1); border: 1px solid rgba(217,80,80,.28); border-radius: 10px; padding: .5rem .75rem; font-size: .7rem; color: #de7070; }
 
     /* Buttons */
@@ -189,6 +191,7 @@
         <div class="cap-line">de <span id="capLabel">1200</span> L de capacidad</div>
         <div class="bar-wrap"><div class="bar-fill" id="barFill" style="width:0%"></div></div>
         <div class="bar-pct"><strong id="pctTxt" style="color:var(--ok)">—%</strong> disponible</div>
+        <div class="cont-line">Contador <strong id="contTxt">—</strong></div>
       </div>
     </div>
     <div class="warn-banner" id="warnBanner">⚠ Nivel crítico — pide el camión urgente</div>
@@ -695,8 +698,10 @@ window.closeModal = function() {
 window.closeOutside = function(e) { if (e.target === document.getElementById('modalBackdrop')) closeModal(); };
 
 function updateContadorHint() {
+  const txt = ultimoContador > 0 ? ultimoContador.toLocaleString('es-ES') : '—';
+  document.getElementById('contTxt').textContent = txt;
   const hint = document.getElementById('contadorHint');
-  if (ultimoContador > 0) hint.textContent = `Último contador registrado: ${ultimoContador.toLocaleString('es-ES')}`;
+  if (ultimoContador > 0) hint.textContent = `Último contador registrado: ${txt}`;
 }
 
 window.actualizarResumen = function() {
